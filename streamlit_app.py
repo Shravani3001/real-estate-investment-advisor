@@ -6,7 +6,12 @@ import joblib
 # ---------------- LOAD MODELS ----------------
 clf_model = joblib.load("models/classification_model.pkl")
 reg_model = joblib.load("models/regression_model.pkl")
-scaler = joblib.load("models/scaler.pkl")
+
+# Load separate pipelines
+columns_clf = joblib.load("models/columns_clf.pkl")
+columns_reg = joblib.load("models/columns_reg.pkl")
+scaler_clf = joblib.load("models/scaler_clf.pkl")
+scaler_reg = joblib.load("models/scaler_reg.pkl")
 
 # ---------------- PAGE CONFIG ----------------
 st.set_page_config(page_title="Real Estate Advisor", layout="wide")
@@ -38,36 +43,36 @@ with col2:
 # ---------------- FEATURE ENGINEERING ----------------
 amenities_count = len(amenities)
 
-base_growth = 0.08
-growth_adjustment = (
-    (1 if bhk >= 3 else 0) * 0.01 +
-    (1 if amenities_count > 2 else 0) * 0.01 +
-    (1 if transport == "High" else 0) * 0.01 +
-    (1 if age <= 5 else 0) * 0.01
-)
-
 # ---------------- INPUT ----------------
 input_df = pd.DataFrame([{
     "BHK": bhk,
     "Size_in_SqFt": size,
     "Age_of_Property": age,
-    "Amenities_Count": amenities_count
+    "Amenities_Count": amenities_count,
+    "City": city,
+    "Transport_Access": transport
 }])
 
+# One-hot encoding
 input_df = pd.get_dummies(input_df)
 
-# Align columns
-model_columns = joblib.load("models/model_columns.pkl")
-input_df = input_df.reindex(columns=model_columns, fill_value=0)
+# ---------------- PIPELINES ----------------
 
-input_scaled = scaler.transform(input_df)
+# -------- Classification --------
+input_clf = input_df.reindex(columns=columns_clf, fill_value=0)
+input_clf_scaled = scaler_clf.transform(input_clf)
+
+# -------- Regression --------
+input_reg = input_df.reindex(columns=columns_reg, fill_value=0)
+input_reg_scaled = scaler_reg.transform(input_reg)
 
 # ---------------- PREDICT BUTTON ----------------
 if st.button("🔍 Analyze Property"):
 
-    clf_pred = clf_model.predict(input_scaled)[0]
-    clf_prob = clf_model.predict_proba(input_scaled)[0][1]
-    reg_pred = reg_model.predict(input_scaled)[0]
+    clf_pred = clf_model.predict(input_clf_scaled)[0]
+    clf_prob = clf_model.predict_proba(input_clf_scaled)[0][1]
+
+    reg_pred = reg_model.predict(input_reg_scaled)[0]
 
     st.markdown("---")
     st.subheader("📊 Results")
@@ -85,11 +90,10 @@ if st.button("🔍 Analyze Property"):
     with r2:
         st.metric("💰 Future Price (5 yrs)", f"₹ {reg_pred:.2f} Lakhs")
 
-    # ---------------- EXTRA VISUAL ----------------
+    # ---------------- VISUAL ----------------
     st.markdown("### 📈 Investment Score")
 
     score = int(clf_prob * 100)
-
     st.progress(score)
 
     st.caption(f"Investment strength: {score}%")
